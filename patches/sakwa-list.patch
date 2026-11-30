@@ -134,7 +134,7 @@ index 2bbd1de..5dbd30c 100644
      },
      async append(context,text,parents) { return journal.put(journal.revision(context,text,parents)); },
 diff --git a/mods/sakwa/main.js b/mods/sakwa/main.js
-index 775bf93..1fba067 100644
+index 775bf93..9f075d8 100644
 --- a/mods/sakwa/main.js
 +++ b/mods/sakwa/main.js
 @@ -1,5 +1,5 @@
@@ -621,12 +621,12 @@ index 775bf93..1fba067 100644
 +        .child(svg('mods/sakwa/icons/search.svg').size(13).flex_none().text_color(t.dim))
 +        .child(Input.new(this.query).flex_1().min_w(0).h(28).text_size(12.5)))
 +      // Local: where Move here puts notes: Tab, Space or Global, each naming its own context on hover.
++      // The buttons share the row's width, so all three fit a narrow sidebar.
 +      .child(h_flex().px(8).gap(6).items_center().text_size(11).text_color(t.dim)
-+        .child(svg('mods/sakwa/icons/import.svg').size(11).flex_none())
-+        .child(div().flex_none().child('Move to'))
-+        .child(h_flex().flex_none().gap(2).children(['tab','space','global'].map(s=>{
++        .child(div().id('move-to-icon').flex_none().tooltip('Move notes to').child(svg('mods/sakwa/icons/import.svg').size(12)))
++        .child(h_flex().flex_1().min_w(0).gap(2).children(['tab','space','global'].map(s=>{
 +          const on=s===this.moveScope(),to=contextFor(s,focused(),spaces());
-+          return div().id(`move-to-${s}`).h(20).px(7).rounded(5).flex().items_center().text_size(11.5)
++          return div().id(`move-to-${s}`).flex_1().min_w(0).h(20).px(4).rounded(5).flex().items_center().justify_center().truncate().text_size(11.5)
 +            .border_1().border_color(on?t.input:t.chrome).bg(on?t.raised:t.chrome)
 +            .text_color(on?t.foreground:to?t.muted:t.dim).when(on,e=>e.font_semibold())
 +            .tooltip(to?to.label:`No ${s} in focus`).when(!to,e=>e.opacity(0.5))
