@@ -44,7 +44,8 @@ installs everything else from its upstream repository at a pinned commit.
 - `patches/github-windows.patch`: opens links with the platform's handler on Windows and Linux
   (upstream uses macOS `open`), and says how to install `gh` when it's missing.
 - `patches/sakwa-list.patch`: Sakwa as a flat block under the agents (`"bare": true`), without
-  the automatic right-hand dock.
+  the automatic right-hand dock. On the collapsed sidebar it shows the open-item count and each
+  item's check box; hovering one shows the item's full text.
   - List view: one Markdown task per line. Add, check (checked items sink), double-click to
     edit, drag to reorder; a hover icon sends a single item to an agent.
   - Keeps only the newest snapshot of each note.

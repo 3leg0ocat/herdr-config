@@ -134,7 +134,7 @@ index 2bbd1de..5dbd30c 100644
      },
      async append(context,text,parents) { return journal.put(journal.revision(context,text,parents)); },
 diff --git a/mods/sakwa/main.js b/mods/sakwa/main.js
-index 775bf93..de95dae 100644
+index 775bf93..1fba067 100644
 --- a/mods/sakwa/main.js
 +++ b/mods/sakwa/main.js
 @@ -1,5 +1,5 @@
@@ -513,7 +513,44 @@ index 775bf93..de95dae 100644
      const candidates=recipients(this.current,agents(),terminals());
      if(candidates.length===1)this.send(candidates[0].address,cx);
      else {this.panel='recipients';cx.notify();}
-@@ -218,16 +510,79 @@ export default class Sakwa extends View {
+@@ -215,19 +507,116 @@ export default class Sakwa extends View {
+     }
+   }
+ 
++  // Local: the sidebar is a rail when it is narrow, as Spaces and Agents judge it: by its width.
++  rail() {
++    const find=n=>n?.id==='sidebar'?n:(n?.children||[]).map(find).find(Boolean)||null;
++    return (find(layout())?.size?.px??Infinity)<160;
++  }
++  // Local: on the rail, Notes is an icon with the number of open items (a click widens the sidebar
++  // back to the width it had), then each item's check box, to tick as in the list. Hovering an
++  // item shows its full text.
++  railView(t,ready) {
++    const items=ready?this.listItems():[],open=items.filter(x=>!x.done).length;
++    const label=this.current?`${this.pinned?'Pinned · ':''}${this.current.label}`:'No note context';
++    const box=item=>div().id(`rail-check-${item.id}`).size(14).flex_none().rounded(4).border_1().cursor_pointer()
++      .flex().items_center().justify_center()
++      .border_color(item.done?t.muted:t.dim).when(item.done,e=>e.bg(t.muted).text_color(t.chrome))
++      .hover(s=>s.border_color(t.foreground))
++      .on_click((_e,cx)=>{cx.stop_propagation();this.toggleItem(item,cx);})
++      .when(item.done,e=>e.child(svg('mods/sakwa/icons/check.svg').size(11)));
++    const row=item=>div().id(`rail-item-${item.id}`).flex_none().w(32).child(HoverCard.new(`rail-card-${item.id}`).w(32)
++      .anchor('left_center').open_delay(300)
++      .trigger(h_flex().id(`rail-row-${item.id}`).w(32).h(26).rounded(6).items_center().justify_center()
++        .hover(s=>s.bg(t.hover)).child(box(item)))
++      .content(v_flex().w(260).px(12).py(9).rounded(8).border_1().border_color(t.border).bg(t.popover).shadow_md()
++        .text_size(13).text_color(item.done?t.muted:t.foreground).when(item.done,e=>e.line_through())
++        .whitespace_normal().child(item.text||' ')));
++    return v_flex().id('sakwa-root').size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border).pt(10).gap(4).items_center()
++      .child(v_flex().id('note-rail').w(32).py(5).gap(2).flex_none().items_center().rounded(6).cursor_pointer()
++        .text_color(open?t.muted:t.dim).hover(s=>s.bg(t.hover).text_color(t.foreground))
++        .tooltip(`Notes · ${label} · ${open} open`)
++        .on_click(()=>{setShared('sidebar.collapsed',false);run('layout.resize',{id:'sidebar',px:shared('sidebar.width')??268});})
++        .child(svg('mods/sakwa/icons/list-checks.svg').size(15))
++        .when(open>0,e=>e.child(div().text_size(11).child(String(open)))))
++      .child(v_flex().id('rail-items').flex_1().min_h(0).w_full().items_center().overflow_y_scrollbar().pb(8)
++        .children(items.map(row)));
++  }
    archive(cx) {
      const t=theme(),q=this.query.value().toLowerCase();
      const notes=this.allNotes().filter(n=>`${n.context.label}\n${n.text}`.toLowerCase().includes(q));
@@ -603,7 +640,7 @@ index 775bf93..de95dae 100644
    }
    render(cx) {
      // Schedule retained input changes outside render, as required by GPUI.
-@@ -249,28 +604,43 @@ export default class Sakwa extends View {
+@@ -249,28 +638,44 @@ export default class Sakwa extends View {
      const labels=(this.width||0)>=460;
      const frame=v_flex().id('sakwa-root').size_full().min_h(0).min_w(0)
        .on_size_change((size,cx)=>{if(this.width!==size.width){this.width=size.width;cx.notify();}})
@@ -627,6 +664,7 @@ index 775bf93..de95dae 100644
            v_flex().gap(4).children([['tab','New tab','square-arrow-out-up-right'],['right','Beside','columns-2'],['down','Below','rows-2']].map(([place,label,icon])=>
              button(`open-${place}`,label,(_e,cx)=>this.open(place,cx),{disabled:!ready,icon}))),{icon:'panel-right',iconOnly:true,height:116}))));
 -    const root=v_flex().flex_1().min_h(0).min_w(0).p(10).gap(8);
++    if(this.bare&&this.rail())return this.railView(t,ready);
 +    const root=v_flex().flex_1().min_h(0).min_w(0).p(10).when(this.bare,e=>e.px(8).pt(2).pb(8)).gap(8);
      if(this.panel==='all'){root.child(this.archive(cx));return frame.child(root);}
 +    if(this.bare&&this.panel==='recipients'){root.child(v_flex().px(8).gap(6)
