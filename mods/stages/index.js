@@ -31,7 +31,10 @@ function item(match) {
   };
 }
 
-// { sources, commit, stages: [{ status, code, name, note, steps: [...] }] }
+// The first line's source may also be a word instead of files: `none`, the project has no
+// document that records stages, so no index is made; `auto` (or nothing), an agent looks for
+// them when the index is made again.
+// { sources, mode: "files" | "none" | "auto", commit, stages: [{ status, code, name, note, steps: [...] }] }
 export function parseIndex(text) {
   const lines = String(text ?? "").replace(/\r/g, "").split("\n");
   const first = lines.find((line) => line.trim()) ?? "";
@@ -44,8 +47,12 @@ export function parseIndex(text) {
     if (entry.depth === 1 && stages.length) stages.at(-1).steps.push(entry);
     else stages.push({ ...entry, steps: [] });
   }
+  const named = head ? head[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const word = named.length === 1 ? named[0].toLowerCase() : null;
+  const mode = word === "none" ? "none" : word === "auto" || !named.length ? "auto" : "files";
   return {
-    sources: head ? head[1].split(",").map((s) => s.trim()).filter(Boolean) : [],
+    sources: mode === "files" ? named : [],
+    mode,
     commit: head?.[2] ?? null,
     stages,
   };
@@ -70,7 +77,7 @@ export function fromAgent(output) {
   const body = lines.slice(at).join("\n").trim();
   const index = parseIndex(body);
   // `<!-- source: none -->`: the project has no document that records stages.
-  if (index.sources.length === 1 && index.sources[0].toLowerCase() === "none" && !index.stages.length) return { body: "", sources: [], none: true };
+  if (index.mode === "none" && !index.stages.length) return { body: "", sources: [], none: true };
   if (!index.stages.length) throw new Error("The agent's answer lists no stages, so it wasn't saved.");
   if (!index.sources.length) throw new Error("The agent's answer names no source files, so it wasn't saved.");
   return { body, sources: index.sources };

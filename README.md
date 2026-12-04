@@ -31,7 +31,12 @@ installs everything else from its upstream repository at a pinned commit.
   - An agent reads the project's progress documents and writes an index, `herdr-board.md` in
     the repository's `.git` folder (never committed, shared by its worktrees). `prompt.md` is
     its prompt.
-  - The index's first line names its source documents and commit; edit it to choose others.
+  - The index's first line names its source documents and commit; edit it to choose others. Instead of
+    files it may say `none` (no document records stages: nothing is made, the sparkles button
+    is gone; an agent that finds nothing writes this) or `auto` (an agent looks for the documents
+    the next time the index is made, as it also does when none of the named files is left).
+  - Before there is an index, Choose files… picks the documents in the system's file picker
+    (files inside the repository only) and makes the index from them alone.
     When they change, Update rereads only what changed and keeps hand edits.
   - Done and not-started stages fold; a stage in progress shows its open steps and its latest
     done ones.

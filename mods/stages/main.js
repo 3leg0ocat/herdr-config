@@ -6,7 +6,7 @@
 // change, Update reads only the changes and keeps the other lines, hand corrections included.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, focused, nextCommand, readTextFile, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
+import { appHome, checking, exec, focused, nextCommand, pickFiles, readTextFile, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
 import { fromAgent, parseIndex, withHeader } from "./index.js";
 
 const FILE = "herdr-board.md";
@@ -59,6 +59,16 @@ async function agentCommand() {
   const pi = window()?.platform === "windows" ? "pi.cmd" : "pi";
   const model = settings.model ? ["--model", settings.model] : [];
   return [pi, "-p", "--no-session", "-nc", "-ns", "-np", "--no-mcp", "-t", "read,bash", ...model];
+}
+
+// A picked file's path from the work tree's top, or null when it lies outside it. Windows
+// compares paths without regard to case.
+export function inWorkTree(top, path) {
+  const norm = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = norm(top), file = norm(path);
+  const fold = /^[a-z]:/i.test(root) ? (p) => p.toLowerCase() : (p) => p;
+  if (!fold(file).startsWith(`${fold(root)}/`)) return null;
+  return file.slice(root.length + 1) || null;
 }
 
 function openWithDefault(path) {
@@ -190,10 +200,39 @@ export default class Stages extends View {
     setShared(BUSY, busy);
   }
 
-  // update: from what changed, keeping the other lines; otherwise from the documents whole.
-  generate(cx, update) {
+  // Choose the documents in the system's file picker, then make the index from them alone.
+  chooseFiles(cx) {
     const repo = this.repo;
     if (!repo || this.busy()) return;
+    cx.spawn(async (cx) => {
+      try {
+        const picked = await pickFiles({ prompt: "Use", multiple: true });
+        if (!picked?.length || this.repo?.top !== repo.top) return;
+        const chosen = [], outside = [];
+        for (const p of picked) {
+          const rel = inWorkTree(repo.top, p);
+          if (rel && (await filesOf(repo.top, rel)).length) chosen.push(rel);
+          else outside.push(p);
+        }
+        if (outside.length) {
+          this.error = `${outside.map((p) => `"${p}"`).join(", ")} ${outside.length > 1 ? "are" : "is"} not in this repository. Choose files inside "${repo.top}".`;
+          return cx.notify();
+        }
+        this.generate(cx, false, chosen);
+      } catch (e) {
+        this.error = e.message ?? String(e);
+        cx.notify();
+      }
+    });
+  }
+
+  // update: from what changed, keeping the other lines; otherwise from the documents whole.
+  // chosen: files the person picked, used instead of the index's.
+  generate(cx, update, chosen = null) {
+    const repo = this.repo;
+    if (!repo || this.busy()) return;
+    // `none` on the first line: no index is made, unless files are chosen.
+    if (!chosen && this.index?.mode === "none") return;
     const old = update ? this.index : null;
     const stale = this.stale;
     const text = this.text;
@@ -204,7 +243,10 @@ export default class Stages extends View {
       try {
         const head = (await git(repo.top, ["rev-parse", "--short=10", "HEAD"])).trim();
         let request = (await readTextFile(`${appHome()}/mods/stages/prompt.md`)) ?? "";
-        const sources = this.index?.sources ?? [];
+        // The named files still in the repository; when none is left, the agent finds the
+        // documents again, as when none was named.
+        const sources = [];
+        for (const s of chosen ?? this.index?.sources ?? []) if ((await filesOf(repo.top, s)).length) sources.push(s);
         if (sources.length) request += `\n## The files to use\n\nUse these files and no others: ${sources.join(", ")}.\n`;
         if (old) {
           const files = sources.map((s) => `'${s}'`).join(" ");
@@ -231,11 +273,14 @@ export default class Stages extends View {
         });
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").slice(-3).join("\n") || `${program} exited with ${r.code}.`);
         const out = fromAgent(r.stdout);
-        // Only paths inside this work tree are kept as sources.
+        // Files the person named (picked, or written on the first line) stay the sources as
+        // they are, whatever the agent reports. Otherwise only the agent's paths inside this
+        // work tree are kept.
         const kept = [];
-        for (const s of out.sources) if ((await filesOf(repo.top, s)).length) kept.push(s);
+        for (const s of sources.length ? sources : out.sources) if ((await filesOf(repo.top, s)).length) kept.push(s);
         if (!kept.length && !out.none) throw new Error("The agent named no file of this repository as its source, so its answer wasn't saved.");
-        const made = withHeader(out.body, kept, head);
+        // Nothing found: `none`, so the next click doesn't look again in vain.
+        const made = withHeader(out.body, kept.length ? kept : ["none"], head);
         const looseFile = `${repo.common}/${LOOSE}`;
         await writeTextFile(looseFile, JSON.stringify(await looseHashes(repo.top, kept)), await readTextFile(looseFile));
         await writeTextFile(repo.file, made, await readTextFile(repo.file));
@@ -421,7 +466,9 @@ export default class Stages extends View {
       .when(Boolean(this.text && !busy), (el) =>
         el
           .child(this.iconButton(t, "stages-edit", "pencil", "Edit the index", () => openWithDefault(this.repo.file)))
-          .child(this.iconButton(t, "stages-regenerate", "sparkles", "Make the index again from the documents", (cx) => this.generate(cx, false))),
+          .when(this.index?.mode !== "none", (el) =>
+            el.child(this.iconButton(t, "stages-regenerate", "sparkles", "Make the index again from the documents", (cx) => this.generate(cx, false))),
+          ),
       );
   }
 
@@ -457,8 +504,18 @@ export default class Stages extends View {
           .p(8)
           .gap(8)
           .items_start()
-          .child(this.message(t, "No stage index for this repository yet. An agent can read its progress documents and write one.").p(0))
-          .child(this.textButton(t, "stages-generate", "Generate", (cx) => this.generate(cx, false))),
+          .child(
+            this.message(
+              t,
+              "No stage index for this repository yet. An agent can find its progress documents and write one, or use only the files you choose.",
+            ).p(0),
+          )
+          .child(
+            h_flex()
+              .gap(8)
+              .child(this.textButton(t, "stages-choose", "Choose files…", (cx) => this.chooseFiles(cx)))
+              .child(this.textButton(t, "stages-generate", "Generate", (cx) => this.generate(cx, false))),
+          ),
       );
     }
     const stale = this.stale;
@@ -502,15 +559,21 @@ export default class Stages extends View {
       );
     }
     const list = v_flex().id("stages-list").flex_1().min_h(0).min_w(0).overflow_y_scrollbar().p(6);
-    if (!this.index.stages.length)
+    if (!this.index.stages.length) {
+      const mode = this.index.mode;
       list.child(
         this.message(
           t,
-          this.index.sources.length
+          mode === "files"
             ? "The index lists no stages."
-            : "No document in this repository records its development stages. To use particular files, name them on the index's first line (pencil), then make it again.",
+            : mode === "none"
+              ? "No document in this repository records its development stages, so no index is made. Choose the files to use, or write auto on the index's first line (pencil) to have an agent look again."
+              : "The index's first line says auto: an agent looks for the documents when you make it again.",
         ),
       );
+      if (mode === "none" && !this.busy())
+        list.child(h_flex().px(8).child(this.textButton(t, "stages-choose", "Choose files…", (cx) => this.chooseFiles(cx))));
+    }
     // Done stages and stages not started fold into a row each (the latter open when nothing is
     // in progress). A stage in progress shows every unfinished step and only the latest done
     // steps the panel has room for; the earlier ones fold into a row.
