@@ -513,7 +513,7 @@ export default class Stages extends View {
           .child(
             h_flex()
               .gap(8)
-              .child(this.textButton(t, "stages-choose", "Choose files…", (cx) => this.chooseFiles(cx)))
+              .child(this.textButton(t, "stages-choose", "Files…", (cx) => this.chooseFiles(cx)))
               .child(this.textButton(t, "stages-generate", "Generate", (cx) => this.generate(cx, false))),
           ),
       );
@@ -572,7 +572,7 @@ export default class Stages extends View {
         ),
       );
       if (mode === "none" && !this.busy())
-        list.child(h_flex().px(8).child(this.textButton(t, "stages-choose", "Choose files…", (cx) => this.chooseFiles(cx))));
+        list.child(h_flex().px(8).child(this.textButton(t, "stages-choose", "Files…", (cx) => this.chooseFiles(cx))));
     }
     // Done stages and stages not started fold into a row each (the latter open when nothing is
     // in progress). A stage in progress shows every unfinished step and only the latest done
