@@ -36,7 +36,7 @@ installs everything else from its upstream repository at a pinned commit.
     is gone; an agent that finds nothing writes this) or `auto` (an agent looks for the documents
     the next time the index is made, as it also does when none of the named files is left).
   - Before there is an index, Files… picks the documents in the system's file picker
-    (files inside the repository only) and makes the index from them alone.
+    (on Windows opened at the repository's top; files inside the repository only) and makes the index from them alone.
     When they change, Update rereads only what changed and keeps hand edits.
   - Done and not-started stages fold; a stage in progress shows its open steps and its latest
     done ones.

@@ -71,6 +71,26 @@ export function inWorkTree(top, path) {
   return file.slice(root.length + 1) || null;
 }
 
+// Windows' own file dialog, opened at `folder`. Its owner is topmost so it can't open behind Herdr.
+const PICK = `& {
+  param($folder)
+  [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+  Add-Type -AssemblyName System.Windows.Forms
+  $owner = New-Object Windows.Forms.Form -Property @{ TopMost = $true }
+  $dialog = New-Object Windows.Forms.OpenFileDialog -Property @{ Title = 'Choose files'; Multiselect = $true; InitialDirectory = $folder }
+  if ($dialog.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($dialog.FileNames -join [char]10) }
+}`;
+
+// The chosen files' absolute paths, or null when cancelled. Herdr's pickFiles can't be told
+// where to open, so on Windows the dialog is opened here, at the repository's top.
+async function pickFrom(top) {
+  if (window()?.platform !== "windows") return pickFiles({ prompt: "Use", multiple: true });
+  const folder = top.replace(/\//g, "\\").replace(/'/g, "''");
+  const r = await exec("powershell.exe", ["-NoProfile", "-NoLogo", "-STA", "-Command", `${PICK} '${folder}'`], { timeout: AGENT_MS });
+  if (r.code !== 0 || (!r.stdout && r.stderr.trim())) throw new Error(r.stderr.trim() || "The file dialog couldn't be opened.");
+  return r.stdout ? r.stdout.split("\n").map((p) => p.trim()).filter(Boolean) : null;
+}
+
 function openWithDefault(path) {
   const platform = window()?.platform;
   if (platform === "windows")
@@ -203,10 +223,11 @@ export default class Stages extends View {
   // Choose the documents in the system's file picker, then make the index from them alone.
   chooseFiles(cx) {
     const repo = this.repo;
-    if (!repo || this.busy()) return;
+    if (!repo || this.busy() || this.picking) return;
+    this.picking = true;
     cx.spawn(async (cx) => {
       try {
-        const picked = await pickFiles({ prompt: "Use", multiple: true });
+        const picked = await pickFrom(repo.top);
         if (!picked?.length || this.repo?.top !== repo.top) return;
         const chosen = [], outside = [];
         for (const p of picked) {
@@ -222,6 +243,8 @@ export default class Stages extends View {
       } catch (e) {
         this.error = e.message ?? String(e);
         cx.notify();
+      } finally {
+        this.picking = false;
       }
     });
   }
