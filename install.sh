@@ -11,7 +11,7 @@ MUNZA_REV=1abf4870adb4c3f7a71739db1e0c29493f5e3f95
 GONZAGA=https://github.com/obrunogonzaga/herdr-mods
 GONZAGA_REV=1c7bca1650321f550a94dac399f5a1e5cc1e1543
 AUTOMATIONS=https://github.com/3leg0ocat/herdr-automations
-AUTOMATIONS_REV=625e061f00b62fb92b19c079129a97c75f2c55f5
+AUTOMATIONS_REV=0623e9e92d3aba2b70a8e5e291d10afd40b9b65a
 SAKWA=https://github.com/rgonek/Sakwa
 SAKWA_REV=9fb69650668c7ffcddcaac4878aa373ac343e0cd
 
